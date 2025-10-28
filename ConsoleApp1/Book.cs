@@ -16,6 +16,12 @@ namespace ConsoleApp1
         private static int counter = 0;
         public static int Counter => counter;
 
+        public static void DecreaseCounter()
+        {
+            if (counter > 0)
+                counter--;
+        }
+
         public string Description { get; set; } = "nice book";
         public int CountOfPages
         {

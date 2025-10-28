@@ -1,7 +1,10 @@
 ﻿using ConsoleApp1;
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+
 
 Console.Write("Введіть максимальну кількість книг (N > 0): ");
 int N;
@@ -21,6 +24,9 @@ while (true)
     Console.WriteLine("4 - Продемонструвати поведінку");
     Console.WriteLine("5 - Видалити обʼєкт");
     Console.WriteLine("6 - Продемонструвати static-методи");
+    Console.WriteLine("7 - Зберегти колекцію об'єктів у файлі");
+    Console.WriteLine("8 - Зчитати колекцію об'єктів з файлу");
+    Console.WriteLine("9 - Очистити колекцію об'єктів");
     Console.WriteLine("0 - Вийти з програми");
     Console.Write("Виберіть опцію: ");
 
@@ -251,6 +257,7 @@ while (true)
                     Console.Write("Неправильний номер. Введіть ще раз: ");
                 }
                 books.RemoveAt(index - 1);
+                Book.DecreaseCounter();
                 Console.WriteLine("Книгу видалено.");
             }
             else
@@ -258,6 +265,11 @@ while (true)
                 Console.Write("Введіть значення для видалення: ");
                 string deleteValue = Console.ReadLine();
                 int removed = books.RemoveAll(b => b.Title.Equals(deleteValue, StringComparison.OrdinalIgnoreCase));
+                if (removed > 0)
+                {
+                    for (int i = 0; i < removed; i++)
+                        Book.DecreaseCounter();
+                }
                 Console.WriteLine(removed > 0 ? $"Видалено {removed} книг(и)." : "Книг не знайдено.");
             }
             break;
@@ -282,7 +294,76 @@ while (true)
             }
             break;
 
+        case "7":
+            string choiceSearch7;
+            Console.WriteLine("Оберіть тип файлу:");
+            do
+            {
+                Console.WriteLine("1 - Зберегти у файл *.csv");
+                Console.WriteLine("2 - Зберегти у файл *.json");
+                Console.Write("Ваш вибір: ");
+                choiceSearch7 = Console.ReadLine();
+                if (choiceSearch7 != "1" && choiceSearch7 != "2")
+                {
+                    Console.WriteLine("Неправильний вибір.");
+                }
+            } while (choiceSearch7 != "1" && choiceSearch7 != "2");
 
+            Console.Write("Введіть назву файлу (без розширення): ");
+            string saveFile = Console.ReadLine();
+            if (string.IsNullOrWhiteSpace(saveFile)) saveFile = "books";
+            if (choiceSearch7 == "1")
+            {
+                SaveBooksToCsv($"{saveFile}.csv", books);
+            }
+            else
+            {
+                SaveBooksToJson($"{saveFile}.json", books);
+            }
+            break;
+
+        case "8":
+            string choiceSearch8;
+            Console.WriteLine("Оберіть тип файлу:");
+            do
+            {
+                Console.WriteLine("1 - Зчитати з файлу *.csv");
+                Console.WriteLine("2 - Зчитати з файлу *.json");
+                Console.Write("Ваш вибір: ");
+                choiceSearch8 = Console.ReadLine();
+                if (choiceSearch8 != "1" && choiceSearch8 != "2")
+                {
+                    Console.WriteLine("Неправильний вибір.");
+                }
+            } while (choiceSearch8 != "1" && choiceSearch8 != "2");
+
+            Console.Write("Введіть назву файлу (без розширення): ");
+            string loadFile = Console.ReadLine();
+            if (string.IsNullOrWhiteSpace(loadFile)) loadFile = "books";
+
+            List<Book> loaded;
+
+            if (choiceSearch8 == "1")
+            {
+                loaded = LoadBooksFromCsv($"{loadFile}.csv");
+            }
+            else
+            {
+                loaded = LoadBooksFromJson($"{loadFile}.json");
+            }
+
+            foreach (var b in loaded)
+            {
+                books.Add(b);
+            }
+            break;
+
+        case "9":
+            for (int i = 0; i < books.Count; i++)
+                Book.DecreaseCounter();
+            books.Clear();
+            Console.WriteLine("Колекцію очищено.");
+            break;
         case "0":
             Console.WriteLine("Вихід з програми...");
             return;
@@ -459,4 +540,141 @@ void printBooks(List<Book> books)
     }
 
     Console.WriteLine("-----------------------------------------------------------------------------------------------------------------------------");
+}
+
+void SaveBooksToCsv(string filePath, List<Book> books)
+{
+    if (books == null || books.Count == 0)
+    {
+        Console.WriteLine("Колекція порожня, нічого зберігати.");
+        return;
+    }
+
+    using (var writer = new StreamWriter(filePath, false, System.Text.Encoding.UTF8))
+    {
+        writer.WriteLine("Title,Author,Genre,Price,Quantity,CountOfPages,CreationDate,Description");
+        foreach (var book in books)
+        {
+            writer.WriteLine(book.ToString());
+        }
+    }
+
+    Console.WriteLine($"Колекцію ({books.Count}) книг збережено у файл: {filePath}");
+}
+
+List<Book> LoadBooksFromCsv(string filePath)
+{
+    var loadedBooks = new List<Book>();
+    if (!File.Exists(filePath))
+    {
+        Console.WriteLine("Файл не знайдено.");
+        return loadedBooks;
+    }
+
+    var lines = File.ReadAllLines(filePath, System.Text.Encoding.UTF8);
+    if (lines.Length <= 1)
+    {
+        Console.WriteLine("Файл порожній або не містить даних.");
+        return loadedBooks;
+    }
+    for (int i = 1; i < lines.Length; i++)
+    {
+        string line = lines[i].Trim();
+
+        if (Book.TryParse(line, out Book? book))
+        {
+            loadedBooks.Add(book);
+        }
+        else
+        {
+            Console.WriteLine($"Рядок {i + 1} пропущено — некоректні дані.");
+        }
+    }
+
+    Console.WriteLine($"Успішно десеріалізовано {loadedBooks.Count} книг(и) з файлу.");
+    return loadedBooks;
+}
+
+void SaveBooksToJson(string filePath, List<Book> books)
+{
+    try
+    {
+        var options = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+
+        var jsonBooks = books.Select(b => new JsonBook
+        {
+            Title = b.Title,
+            Author = b.Author,
+            Genre = b.Genre.ToString(),
+            Price = b.Price,
+            Quantity = b.Quantity,
+            CountOfPages = b.CountOfPages,
+            Description = b.Description,
+            CreationDate = b.CreationDate.ToString("yyyy-MM-dd")
+        }).ToList();
+
+        string json = JsonSerializer.Serialize(jsonBooks, options);
+        File.WriteAllText(filePath, json, System.Text.Encoding.UTF8);
+
+        Console.WriteLine($"Колекцію збережено у файл: {filePath}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Помилка при збереженні у JSON: {ex.Message}");
+    }
+}
+
+List<Book> LoadBooksFromJson(string filePath)
+{
+    var loadedBooks = new List<Book>();
+
+    try
+    {
+        if (!File.Exists(filePath))
+        {
+            Console.WriteLine("Файл не знайдено.");
+            return loadedBooks;
+        }
+
+        string json = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+        var tempBooks = JsonSerializer.Deserialize<List<JsonBook>>(json, options);
+        if (tempBooks == null)
+        {
+            Console.WriteLine("Файл порожній або некоректний.");
+            return loadedBooks;
+        }
+
+        foreach (var jb in tempBooks)
+        {
+            try
+            {
+                BookGenre genre = Enum.Parse<BookGenre>(jb.Genre, true);
+                DateOnly date = DateOnly.Parse(jb.CreationDate);
+
+                Book book = new Book(jb.Title, jb.Author, genre, jb.Price, jb.Quantity, jb.CountOfPages, date);
+                book.Description = jb.Description;
+
+                loadedBooks.Add(book);
+            }
+            catch
+            {
+                Console.WriteLine($"Пропущено некоректний запис: {jb.Title}");
+            }
+        }
+
+        Console.WriteLine($"Десеріалізовано {loadedBooks.Count} книг(и) з файлу.");
+        return loadedBooks;
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Помилка при читанні JSON: {ex.Message}");
+        return loadedBooks;
+    }
 }
